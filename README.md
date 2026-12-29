@@ -60,12 +60,12 @@
 |---|---|
 | 操作系统 | Windows 10/11（完整应用当前以 Windows 集成认证为默认路径） |
 | Python | 3.12 |
-| Node.js | 20+（仅安装依赖、构建前端时需要） |
+| Node.js | 24+（前端纯逻辑测试直接运行 TypeScript，使用 Node 原生类型剥离；构建也可用 20+） |
 | 数据库 | SQL Server 2022 Express（默认实例 ` .\SQLEXPRESS `） |
 | ODBC | ODBC Driver 17 for SQL Server |
 | 浏览器 | Chrome / Edge 等现代浏览器 |
 
-> 只想查看代码或运行前端？安装 Node 20+ 后执行 `npm ci --prefix web`、`npm run build --prefix web` 即可。后端纯逻辑测试不需要 SQL Server，见[验证与测试](#验证与测试)。
+> 只想查看代码或运行前端？安装 Node 24+ 后执行 `npm ci --prefix web`、`npm run build --prefix web` 即可。后端纯逻辑测试不需要 SQL Server，见[验证与测试](#验证与测试)。
 
 ### PowerShell 快速开始
 
