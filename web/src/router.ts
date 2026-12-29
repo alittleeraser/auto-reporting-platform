@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { auth } from './auth'
 
 const router = createRouter({
@@ -39,6 +40,38 @@ const router = createRouter({
     },
     { path: '/:pathMatch(.*)*', redirect: '/workspaces' },
   ],
+})
+
+// 部署了新前端后，长时间开着旧页面的标签页仍可能请求已不存在的旧哈希分包。
+// Vue Router 会吞掉动态 import 的异常并让点击看起来“没反应”，这里统一切到目标地址重载一次。
+const CHUNK_RELOAD_PREFIX = 'rpt:chunk-reload:'
+let chunkReloadPending = false
+
+function isChunkLoadError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error || '')
+  return /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Loading chunk [\w-]+ failed/i.test(message)
+}
+
+router.onError((error, to) => {
+  if (!isChunkLoadError(error) || chunkReloadPending) return
+  chunkReloadPending = true
+  const target = to?.fullPath || `${window.location.pathname}${window.location.search}${window.location.hash}`
+  const marker = `${CHUNK_RELOAD_PREFIX}${target}`
+  let alreadyTried = false
+  try { alreadyTried = sessionStorage.getItem(marker) === '1' } catch { /* sessionStorage 不可用时仍继续重载 */ }
+  if (alreadyTried) {
+    try { sessionStorage.removeItem(marker) } catch { /* ignore */ }
+    chunkReloadPending = false
+    ElMessage.error('页面资源已更新但加载仍失败，请按 Ctrl+F5 强制刷新后重试。')
+    return
+  }
+  try { sessionStorage.setItem(marker, '1') } catch { /* ignore */ }
+  // 重新请求最新 index.html，拿到新的入口与分包清单后直接进入用户本来要打开的页面。
+  window.location.assign(target)
+})
+
+router.afterEach((to) => {
+  try { sessionStorage.removeItem(`${CHUNK_RELOAD_PREFIX}${to.fullPath}`) } catch { /* ignore */ }
 })
 
 router.beforeEach(async (to) => {
