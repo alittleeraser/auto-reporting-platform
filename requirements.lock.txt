@@ -1,0 +1,39 @@
+# 经核对的可复现后端环境（Python 3.12 / Windows 开发机）。
+# 由已通过测试环境的直接依赖及运行时必需传递依赖解析并精确固定；
+# requirements.txt 保留为兼容范围，用于评估升级；日常安装/CI 请用本文件：
+#   python -m pip install -r requirements.lock.txt
+annotated-doc==0.0.7
+annotated-types==0.7.0
+anyio==4.13.0
+attrs==23.2.0
+certifi==2024.2.2
+cffi==2.0.0
+click==8.3.1
+colorama==0.4.6
+cryptography==46.0.6
+et-xmlfile==2.0.0
+fastapi==0.168.3
+h11==0.14.0
+httpcore==1.0.3
+httpx==0.28.1
+idna==3.6
+iniconfig==2.3.1
+jsonschema==4.21.1
+jsonschema-specifications==2023.12.1
+openpyxl==3.1.5
+opentelemetry-api==1.46.2
+packaging==26.0
+pluggy==1.7.0
+pycparser==2.21
+pydantic==2.12.5
+pydantic-core==2.41.5
+pygments==2.17.2
+pyodbc==5.1.0
+referencing==0.33.0
+rpds-py==0.18.0
+pytest==9.2.0
+python-multipart==0.0.22
+starlette==1.11.1
+typing-extensions==4.15.0
+typing-inspection==0.4.2
+uvicorn==0.42.0

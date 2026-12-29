@@ -1,0 +1,33 @@
+# Secrets and local runtime
+.env
+*.log
+data/
+demo_files/
+backups/
+.tmp/
+.dsh-pdf-reader/
+screenshots/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Frontend / editors / OS
+web/node_modules/
+web/dist/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local deliverables, archives, database dumps
+交付成果/
+*.zip
+*.bak
+*.sqlite
+*.sqlite3

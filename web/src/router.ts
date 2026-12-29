@@ -1,0 +1,55 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { auth } from './auth'
+
+const router = createRouter({
+  history: createWebHistory(),
+  scrollBehavior: () => ({ top: 0 }),
+  routes: [
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('./views/LoginView.vue'),
+      meta: { public: true, title: '登录' },
+    },
+    {
+      path: '/',
+      component: () => import('./layouts/AppLayout.vue'),
+      children: [
+        { path: '', redirect: '/workspaces' },
+        { path: 'workspaces', name: 'workspaces', component: () => import('./views/WorkspaceView.vue'), meta: { title: '项目工作区', section: '工作台', sectionPath: '/workspaces' } },
+        { path: 'workspaces/:workspaceId(\\d+)', name: 'workspace-detail', component: () => import('./views/WorkspaceView.vue'), meta: { title: '项目工作区', section: '工作台', sectionPath: '/workspaces' } },
+        { path: 'workspaces/:workspaceId(\\d+)/templates/:code', name: 'workspace-template-editor', component: () => import('./views/TemplateEditorView.vue'), meta: { title: '编辑固定表样', section: '工作台', sectionPath: '/workspaces' } },
+        { path: 'workspaces/:workspaceId(\\d+)/context-templates/:code/edit', name: 'workspace-context-template-edit', component: () => import('./views/ContextTemplateEditorView.vue'), meta: { title: '编辑上下文表样', section: '工作台', sectionPath: '/workspaces' } },
+        { path: 'workspaces/:workspaceId(\\d+)/context-templates/:code', name: 'workspace-context-template', component: () => import('./views/ContextTemplatesView.vue'), meta: { title: '上下文表样', section: '工作台', sectionPath: '/workspaces' } },
+        { path: 'context-templates', name: 'context-templates', component: () => import('./views/ContextTemplatesView.vue'), meta: { title: '表样工作台', section: '输出层', sectionPath: '/context-templates' } },
+        { path: 'context-templates/new', name: 'context-template-new', component: () => import('./views/ContextTemplateEditorView.vue'), meta: { title: '新建上下文表样', section: '输出层', sectionPath: '/context-templates' } },
+        { path: 'context-templates/:code/edit', name: 'context-template-edit', component: () => import('./views/ContextTemplateEditorView.vue'), meta: { title: '编辑上下文表样', section: '输出层', sectionPath: '/context-templates' } },
+        { path: 'datasets', name: 'datasets', component: () => import('./views/DatasetsView.vue'), meta: { title: '数据集', section: '数据层', sectionPath: '/datasets' } },
+        { path: 'public-variables', name: 'public-variables', component: () => import('./views/PublicVariablesView.vue'), meta: { title: '公共变量', section: '数据层', sectionPath: '/public-variables' } },
+        { path: 'templates/:code', name: 'template-editor', component: () => import('./views/TemplateEditorView.vue'), props: true, meta: { title: '编辑固定表样', section: '输出层', sectionPath: '/context-templates' } },
+        { path: 'ledgers/new', name: 'ledger-new', component: () => import('./views/LedgerEditorView.vue'), meta: { title: '新建旧版台账', section: '输出层', sectionPath: '/context-templates' } },
+        { path: 'ledgers/:id/edit', name: 'ledger-edit', component: () => import('./views/LedgerEditorView.vue'), meta: { title: '编辑旧版台账', section: '输出层', sectionPath: '/context-templates' } },
+        { path: 'manual-inputs', name: 'manual-inputs', component: () => import('./views/ManualInputsView.vue'), meta: { title: '手工录入表', section: '数据层', sectionPath: '/manual-inputs' } },
+        { path: 'manual-inputs/:code', name: 'manual-input-entry', component: () => import('./views/ManualInputEntryView.vue'), meta: { title: '手工录入表', section: '数据层', sectionPath: '/manual-inputs' } },
+        { path: 'funding', redirect: '/manual-inputs/funding_situation' },
+        { path: 'data/sources', name: 'sources', component: () => import('./views/DataSourcesView.vue'), meta: { title: '数据库连接', section: '数据层', sectionPath: '/data/sources' } },
+        { path: 'mcp-access', name: 'mcp-access', component: () => import('./views/McpView.vue'), meta: { title: 'MCP 接入与治理', section: '外部接入', sectionPath: '/mcp-access' } },
+        { path: 'admin/users', name: 'admin-users', component: () => import('./views/UsersView.vue'), meta: { title: '用户管理', section: '平台管理', sectionPath: '/admin/users' } },
+      ],
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/workspaces' },
+  ],
+})
+
+router.beforeEach(async (to) => {
+  await auth.bootstrap()
+  document.title = `${to.meta.title || '工作台'} · 自动填报平台`
+  if (to.meta.public) {
+    if (auth.state.user) return '/workspaces'
+    return true
+  }
+  if (!auth.state.user) return { path: '/login', query: to.fullPath !== '/workspaces' ? { redirect: to.fullPath } : {} }
+  return true
+})
+
+export default router
