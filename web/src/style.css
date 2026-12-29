@@ -304,6 +304,35 @@ button {
   border-top: 1px solid #edf1f6;
 }
 
+/* 表内变量/科目引用弹窗内容较长：贴近视口顶部，空间不足时只滚动正文，标题和按钮始终可点。 */
+.el-dialog.variable-dialog,
+.el-dialog.ledger-dialog {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2vh !important;
+  max-height: calc(100vh - 4vh);
+}
+
+.el-dialog.variable-dialog .el-dialog__header,
+.el-dialog.variable-dialog .el-dialog__footer,
+.el-dialog.ledger-dialog .el-dialog__header,
+.el-dialog.ledger-dialog .el-dialog__footer {
+  flex-shrink: 0;
+}
+
+.el-dialog.variable-dialog .el-dialog__body,
+.el-dialog.ledger-dialog .el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  overflow-y: auto;
+}
+
+.el-dialog.variable-dialog .el-dialog__body {
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+
 .el-drawer__header {
   margin-bottom: 0;
   padding: 20px 24px 16px;
