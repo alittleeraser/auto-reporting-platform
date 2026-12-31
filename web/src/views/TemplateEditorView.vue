@@ -31,6 +31,7 @@ import { api, ApiError } from '../api'
 import { auth } from '../auth'
 import TemplateSheet from '../components/template-editor/TemplateSheet.vue'
 import GuidedDataPicker from '../components/GuidedDataPicker.vue'
+import PeriodSelect from '../components/PeriodSelect.vue'
 import { cellAt, clone, formatDraftInput } from '../components/template-editor/model'
 import { colName, columnIndex, offsetCopiedFormula, remapFormulaRefs, shiftFormulaForInsert } from '../components/template-editor/gridReferences'
 import { cellExpressionEntries, cellExpressions, expressionRefs, expressionUsesVariable, mapCellExpressions, rewriteVariableReferences } from '../components/template-editor/expressionOps'
@@ -89,6 +90,7 @@ const previewResult = ref<any>(null)
 const previewSpec = ref<any>(null)
 const busy = ref<'' | 'save' | 'preview' | 'publish' | 'run' | 'export' | 'delete'>('')
 const actionError = ref('')
+const templateInfoDialog = reactive({ visible: false, name: '', description: '', saving: false, error: '' })
 const snapshotOpen = ref(false)
 const snapshotsLoading = ref(false)
 const snapshots = ref<any[]>([])
@@ -1289,6 +1291,35 @@ async function loadTemplate() {
   }
 }
 
+function openTemplateInfoDialog() {
+  if (!detail.value || !isAdmin.value) return
+  templateInfoDialog.name = detail.value.template.name || ''
+  templateInfoDialog.description = detail.value.template.description || ''
+  templateInfoDialog.error = ''
+  templateInfoDialog.visible = true
+}
+
+async function saveTemplateInfo() {
+  if (!detail.value || templateInfoDialog.saving) return
+  const name = templateInfoDialog.name.trim()
+  const description = templateInfoDialog.description.trim()
+  if (!name) { templateInfoDialog.error = '请填写表样名称。'; return }
+  if (name.length > 160) { templateInfoDialog.error = '表样名称不能超过 160 个字符。'; return }
+  if (description.length > 500) { templateInfoDialog.error = '表样描述不能超过 500 个字符。'; return }
+  templateInfoDialog.saving = true
+  templateInfoDialog.error = ''
+  try {
+    const response = await api.updateTemplateInfo(code.value, { name, description })
+    detail.value.template = response.template
+    templateInfoDialog.visible = false
+    ElMessage.success('表样名称与描述已更新')
+  } catch (error) {
+    templateInfoDialog.error = error instanceof ApiError ? error.message : '保存表样名称与描述失败。'
+  } finally {
+    templateInfoDialog.saving = false
+  }
+}
+
 async function saveDraft(silent = false): Promise<boolean> {
   if (busy.value) return false
   busy.value = 'save'
@@ -1883,7 +1914,10 @@ onBeforeUnmount(() => {
         <div>
           <button type="button" class="tmpl-back" @click="backToWorkspace"><el-icon><ArrowLeft /></el-icon>返回项目工作区</button>
           <div class="tmpl-eyebrow"><span>SPREADSHEET STUDIO</span><i></i><span>表样 · 固定网格首版</span></div>
-          <h1 class="page-title">{{ detail.template.name }}</h1>
+          <div class="tmpl-title-row">
+            <h1 class="page-title">{{ detail.template.name }}</h1>
+            <button v-if="isAdmin" type="button" class="title-edit-btn" :disabled="busy !== ''" title="编辑固定表样的名称和描述" @click="openTemplateInfoDialog"><el-icon><EditPen /></el-icon>编辑名称与描述</button>
+          </div>
           <p class="page-desc">{{ detail.template.description }}</p>
         </div>
         <div class="publish-card">
@@ -1904,9 +1938,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="command-period">
           <span>归属期间</span>
-          <el-select v-model="designPeriod" size="small" style="width: 132px" :disabled="busy !== ''" @change="onPeriodChange">
-            <el-option v-for="item in periods" :key="item" :label="periodText(item)" :value="item" />
-          </el-select>
+          <PeriodSelect v-model="designPeriod" :periods="periods" :disabled="busy !== ''" width="132px" @change="onPeriodChange" />
         </div>
         <el-button plain size="small" :loading="snapshotsLoading" @click="openSnapshots"><el-icon><Tickets /></el-icon>历史快照</el-button>
         <el-button plain size="small" :loading="busy === 'export'" :disabled="(busy !== '' && busy !== 'export') || (mode === 'preview' && previewStale)" @click="exportExcel"><el-icon><Download /></el-icon>导出 Excel</el-button>
@@ -2388,6 +2420,20 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
+    <el-dialog v-model="templateInfoDialog.visible" title="编辑表样名称与描述" width="560px" :close-on-click-modal="false" append-to-body>
+      <div class="template-info-form">
+        <div class="template-info-code"><span>表样编码</span><code>{{ detail.template.code }}</code><em>编码用于链接与导出，保持不变</em></div>
+        <label class="template-info-field"><span>表样名称 <b>*</b></span><el-input v-model="templateInfoDialog.name" maxlength="160" show-word-limit placeholder="请输入表样名称" /></label>
+        <label class="template-info-field"><span>表样描述</span><el-input v-model="templateInfoDialog.description" type="textarea" :rows="4" maxlength="500" show-word-limit placeholder="请输入表样的用途、口径范围等描述" /></label>
+        <div v-if="templateInfoDialog.error" class="var-dialog-error"><el-icon><WarningFilled /></el-icon><span>{{ templateInfoDialog.error }}</span></div>
+        <p class="template-info-tip">名称与描述保存后立即更新到表样工作台及当前页面，不改变表样编码、草稿内容和已发布版本。</p>
+      </div>
+      <template #footer>
+        <el-button :disabled="templateInfoDialog.saving" @click="templateInfoDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="templateInfoDialog.saving" @click="saveTemplateInfo">保存名称与描述</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="varDialog.visible" :title="variableDialogTitle" width="720px" :close-on-click-modal="false" class="variable-dialog" append-to-body>
       <div class="var-dialog-lead">
         <template v-if="varDialog.kind === 'local-create'">表内变量只在当前表样内使用，可在公式单元格或其他表内变量中用 <code v-pre>{{变量编码}}</code> 引用。</template>
@@ -2510,6 +2556,17 @@ onBeforeUnmount(() => {
 
 <style scoped src="../styles/template-editor.css"></style>
 <style scoped>
+.tmpl-title-row{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.title-edit-btn{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;color:#2564b8;font-size:11px;font-weight:600;background:#f0f7ff;border:1px solid #bcd6f4;border-radius:6px;cursor:pointer}
+.title-edit-btn:hover:not(:disabled){color:#165ac1;background:#e3f1ff;border-color:#8eb9ef}
+.title-edit-btn:disabled{opacity:.55;cursor:default}
+.template-info-form{display:flex;flex-direction:column;gap:15px}
+.template-info-code{display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:#7890a9;font-size:11.5px}
+.template-info-code code{padding:2px 6px;color:#315e92;font-family:"Cascadia Code",Consolas,monospace;font-size:11px;background:#f1f6fc;border-radius:4px}
+.template-info-code em{font-style:normal;color:#96a7b9;font-size:10.5px}
+.template-info-field{display:flex;flex-direction:column;gap:6px;color:#3f5a79;font-size:12px;font-weight:600}
+.template-info-field b{color:#d0525b;font-weight:500}
+.template-info-tip{margin:0;color:#8196ad;font-size:10.5px;line-height:1.65}
 .tmpl-preview-stale{display:flex;align-items:center;gap:7px;margin:0 0 10px;padding:8px 12px;border:1px solid #f0cf9a;border-radius:7px;background:#fff8ea;color:#8a5a12;font-size:11.5px;line-height:1.6}
 .ledger-fixed-book{display:flex;align-items:center;min-height:32px;padding:0 10px;border:1px solid #cfe1f3;border-radius:7px;background:#f2f8ff;color:#215f9c;font-size:12px;font-weight:650}
 </style>

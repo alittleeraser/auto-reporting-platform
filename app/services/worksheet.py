@@ -1106,6 +1106,32 @@ def get_template_detail(code: str) -> dict[str, Any]:
     return _detail_from_row(row)
 
 
+def update_template_metadata(code: str, name: str, description: str, user_display: str = "") -> dict[str, Any]:
+    """更新固定表样的名称与说明；编码及草稿/发布版本内容保持不变。"""
+    clean_name = str(name or "").strip()
+    clean_description = str(description or "").strip()
+    if not clean_name:
+        raise _bad("表样名称不能为空。", "TEMPLATE_NAME_REQUIRED")
+    if len(clean_name) > 160:
+        raise _bad("表样名称不能超过 160 个字符。", "TEMPLATE_NAME_TOO_LONG")
+    if len(clean_description) > 500:
+        raise _bad("表样说明不能超过 500 个字符。", "TEMPLATE_DESCRIPTION_TOO_LONG")
+    with db.meta_connection() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM dbo.worksheet_template WITH (UPDLOCK, HOLDLOCK) WHERE code = ?", code)
+        row = cur.fetchone()
+        if row is None:
+            raise NotFoundError("表样不存在。", "TEMPLATE_NOT_FOUND")
+        cur.execute(
+            "UPDATE dbo.worksheet_template SET name = ?, description = ? WHERE id = ?",
+            clean_name,
+            clean_description or None,
+            row[0],
+        )
+    logger.info("固定表样信息已更新 code=%s by=%s", code, user_display)
+    return get_template_detail(code)
+
+
 def delete_template(code: str, user_display: str = "") -> dict[str, Any]:
     """永久删除固定表样及其草稿版本、手填值、正式运行与结果快照。
 

@@ -37,6 +37,11 @@ class PublishRequest(BaseModel):
     baseRevision: int
 
 
+class TemplateInfoRequest(BaseModel):
+    name: str = Field(max_length=160)
+    description: str = Field(default="", max_length=500)
+
+
 class TemplateRunRequest(BaseModel):
     period: str
 
@@ -175,6 +180,19 @@ def get_templates(
 @router.get("/templates/{code}")
 def get_template(code: str, user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     return _accessible_template(code, user)
+
+
+@router.put("/templates/{code}/info")
+def update_template_info(
+    code: str,
+    payload: TemplateInfoRequest,
+    user: dict[str, Any] = Depends(require_editor),
+) -> dict[str, Any]:
+    """修改固定表样名称和说明；表样编码、草稿定义与已发布版本保持不变。"""
+    detail = _accessible_template(code, user)
+    if detail.get("workspaceId") is not None:
+        workspaces.ensure_access(user, int(detail["workspaceId"]), write=True)
+    return worksheet.update_template_metadata(code, payload.name, payload.description, _display(user))
 
 
 @router.delete("/templates/{code}")

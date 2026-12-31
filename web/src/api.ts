@@ -363,6 +363,11 @@ export const api = {
   template: (code: string) => request<any>(`/api/templates/${encodeURIComponent(code)}`),
   deleteTemplate: (code: string) =>
     request<any>(`/api/templates/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+  updateTemplateInfo: (code: string, payload: { name: string; description: string }) =>
+    request<any>(`/api/templates/${encodeURIComponent(code)}/info`, {
+      method: 'PUT',
+      body: jsonBody(payload),
+    }),
   saveTemplateDraft: (code: string, payload: Record<string, any>) =>
     request<any>(`/api/templates/${encodeURIComponent(code)}/draft`, {
       method: 'PUT',

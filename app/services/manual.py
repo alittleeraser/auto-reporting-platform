@@ -41,9 +41,9 @@ def list_periods() -> list[str]:
         cur.execute("SELECT DISTINCT period FROM dbo.manual_revision ORDER BY period DESC")
         stored = [row[0].strip() for row in cur.fetchall()]
     # 可选归属期间不能只等于“已经维护过的期间”，否则永远无法开启下一期。
-    # 保留已有期间为优先顺序，并自动追加当前自然月（跨年自动更新）。
+    # 已有期间和当前自然月统一按年月倒序排列，最新期间始终排在最前。
     current = datetime.now(timezone.utc).strftime("%Y-%m")
-    return stored + ([current] if current not in stored else [])
+    return sorted(set(stored) | {current}, reverse=True)
 
 
 def _revision_dict(row: dict[str, Any]) -> dict[str, Any]:

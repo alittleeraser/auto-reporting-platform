@@ -7,6 +7,7 @@ import { api, ApiError } from '../api'
 import { auth } from '../auth'
 import { currentPeriod, fmtShortDateTime, periodText } from '../format'
 import { buildPreviewKey, isPreviewStale, pickResultRegionId } from '../composables/previewState'
+import PeriodSelect from '../components/PeriodSelect.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -262,7 +263,7 @@ onMounted(loadList)
         <section class="surface-card ctx-command">
           <div class="title-row"><div><span class="eyebrow">上下文表样 · 重复区 + 上下文绑定</span><h2>{{ detail.template.name }}</h2><p>{{ detail.template.description }}</p></div><div class="title-actions"><el-button v-if="isAdmin" type="primary" plain @click="editRules"><el-icon><EditPen /></el-icon>编辑字段计算规则</el-button><el-button v-if="isPlatformAdmin" type="danger" plain @click="deleteContextTemplate">删除表样</el-button><div class="state-box" :class="{ live: detail.publishedVersion }"><span class="state-icon"><el-icon><CircleCheck v-if="detail.publishedVersion" /><EditPen v-else /></el-icon></span><div class="state-copy"><small>发布状态</small><strong>{{ detail.publishedVersion ? `已发布 v${detail.publishedVersion}` : '尚未发布' }}</strong></div><i class="state-divider"></i><div class="state-copy"><small>草稿修订</small><strong>r{{ detail.draftRevision }}<template v-if="detail.draftUpdatedBy"> · {{ detail.draftUpdatedBy }}</template></strong></div></div></div></div>
           <div class="command-row">
-            <label class="period-select"><span>报告期间</span><el-select v-model="period" style="width: 140px" size="small" :disabled="busy !== ''"><el-option v-for="p in detail.periods" :key="p" :label="periodText(p)" :value="p" /></el-select></label>
+            <div class="period-select"><span>报告期间</span><PeriodSelect v-model="period" :periods="detail.periods || []" :disabled="busy !== ''" /></div>
             <label v-for="p in params" :key="p.code" class="param-input"><span>{{ p.label || p.code }}<em v-if="p.required">*</em></span><el-input v-model="parameters[p.code]" size="small" clearable placeholder="输入业务键，例如发票号" style="width: 215px" :disabled="busy !== ''" /></label>
             <span class="flex-gap"></span>
             <el-button type="primary" :loading="busy === 'preview'" :disabled="busy !== ''" @click="runPreview"><el-icon><View /></el-icon>预览结果</el-button>
