@@ -10,6 +10,8 @@ import {
   Close,
   Coin,
   Collection,
+  DArrowLeft,
+  DArrowRight,
   Delete,
   Document,
   Download,
@@ -155,6 +157,7 @@ function redoEdit() {
 }
 const sheetRef = ref<InstanceType<typeof TemplateSheet> | null>(null)
 const inspectorTab = ref<'cell' | 'variables'>('cell')
+const inspectorCollapsed = ref(false)
 const bindingPickerOpen = ref(false)
 const guidedPickerOpen = ref(false)
 const variableGuidedPickerOpen = ref(false)
@@ -1958,7 +1961,7 @@ onBeforeUnmount(() => {
         <span>当前预览已失效：归属期间或草稿已变化，请重新点击「预览结果」。失效结果仅供对照，不用于导出。</span>
       </div>
 
-      <div class="tmpl-workspace">
+      <div class="tmpl-workspace" :class="{ 'inspector-collapsed': inspectorCollapsed }">
         <section class="surface-card sheet-panel">
           <div class="sheet-sticky-tools">
           <div v-if="mode === 'design'" class="format-toolbar">
@@ -2066,11 +2069,13 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <aside class="inspector surface-card">
-          <div class="inspector-tabs">
-            <button type="button" :class="{ active: inspectorTab === 'cell' }" @click="inspectorTab = 'cell'"><el-icon><Grid /></el-icon>单元格</button>
-            <button type="button" :class="{ active: inspectorTab === 'variables' }" @click="inspectorTab = 'variables'"><el-icon><Tickets /></el-icon>变量 <span>{{ (spec.variables?.length || 0) + publicVars.length }}</span></button>
-          </div>
+        <aside id="inspectorPanel" class="inspector surface-card" :class="{ 'is-collapsed': inspectorCollapsed }">
+          <template v-if="!inspectorCollapsed">
+            <div class="inspector-tabs">
+              <button type="button" :class="{ active: inspectorTab === 'cell' }" @click="inspectorTab = 'cell'"><el-icon><Grid /></el-icon>单元格</button>
+              <button type="button" :class="{ active: inspectorTab === 'variables' }" @click="inspectorTab = 'variables'"><el-icon><Tickets /></el-icon>变量 <span>{{ (spec.variables?.length || 0) + publicVars.length }}</span></button>
+              <button type="button" class="inspector-toggle-btn" aria-controls="inspectorPanel" :aria-expanded="!inspectorCollapsed" title="收起右侧面板，扩大表格区域" @click="inspectorCollapsed = true"><el-icon><DArrowRight /></el-icon><span>收起</span></button>
+            </div>
 
           <div v-if="inspectorTab === 'cell'" class="inspector-body cell-inspector">
             <div class="inspect-selected-head">
@@ -2202,7 +2207,6 @@ onBeforeUnmount(() => {
                   <h4>统一公式 <small>坐标、变量引用、+ − × ÷、括号、SUM、BAL</small></h4>
                   <el-input v-model="formulaText" type="textarea" :rows="3" :disabled="!isAdminDesign" placeholder="例如：=D9-D10 或 =SUM(D8:D11)" class="cell-formula-input" />
                   <button v-if="isAdminDesign" type="button" class="guided-formula-btn" @click="openGuidedPicker"><el-icon><Coin /></el-icon><span><strong>业务取数向导</strong><small>从手工录入表、项目输入或口径变量中选数据，自动生成公式</small></span><b>打开 →</b></button>
-                  <button v-if="isAdminDesign" type="button" class="ledger-inline-btn" @click="openLedgerPicker('cell')"><el-icon><Coin /></el-icon>插入科目余额引用 <code>BAL(...)</code></button>
                   <el-select v-if="isAdminDesign" :model-value="''" filterable size="small" placeholder="插入变量引用：内置指标 / 公共变量 / 表内变量" style="width: 100%; margin-top: 8px" class="formula-var-select" @update:model-value="insertFormulaVariable">
                     <el-option-group v-for="group in pickerGroups" :key="group.key" :label="group.title">
                       <el-option v-for="item in group.items" :key="`formula-${group.key}-${item.code}`" :label="`${item.name}（${item.code}）`" :value="item.code" />
@@ -2378,6 +2382,8 @@ onBeforeUnmount(() => {
             </div>
             <div class="vars-foot-note"><el-icon><Lock /></el-icon>公共变量不能引用当前表的表内变量；公共变量的计算按表样选择的归属期间进行。</div>
           </div>
+          </template>
+          <button v-else type="button" class="inspector-expand-btn" aria-controls="inspectorPanel" :aria-expanded="!inspectorCollapsed" title="展开右侧单元格 / 变量面板" @click="inspectorCollapsed = false"><el-icon><DArrowLeft /></el-icon><span>展开面板</span></button>
         </aside>
       </div>
     </template>
