@@ -676,7 +676,7 @@ function applyGuidedPick(payload: any) {
   }
   const old = String(payload.existingFormula || '').trim().replace(/^=/, '')
   let finalFormula = token
-  if (!payload.pureExisting && old && payload.combine !== 'replace') {
+  if (old && payload.combine !== 'replace') {
     if (payload.combine === 'add') finalFormula = `(${old}) + (${token})`
     else if (payload.combine === 'subtract') finalFormula = `(${old}) - (${token})`
     else if (payload.combine === 'multiply') finalFormula = `(${old}) * (${token})`
