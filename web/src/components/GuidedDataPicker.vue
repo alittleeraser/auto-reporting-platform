@@ -13,7 +13,7 @@ const props = withDefaults(defineProps<{
   variables?: any[]
   datasetCode?: string
   datasetFields?: any[]
-  targetContext?: 'cell' | 'variable'
+  targetContext?: 'cell' | 'variable' | 'text'
 }>(), { mode: 'fixed', workspaceId: null, period: '', existingFormula: '', variables: () => [], datasetCode: '', datasetFields: () => [], targetContext: 'cell' })
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; insert: [payload: any] }>()
 type Tab = 'database' | 'manual' | 'project' | 'variables' | 'dataset'
@@ -31,13 +31,19 @@ const isFixed = computed(() => props.mode === 'fixed')
 // 语义取数：BAL/PL来自凭证数据库模型，FUND/COLLECT来自平台业务语义模型，均生成平台认可的公式。
 const semanticMode = ref<Semantic>('BAL'); const ledgerMetrics = ref<any[]>([]); const fundingMetrics = ref<string[]>([])
 const dbAccountCode = ref(''); const dbAccountName = ref(''); const dbAccountQuery = ref(''); const dbAccounts = ref<any[]>([]); const dbMetric = ref('END_DEBIT'); const dbCurrency = ref('')
+const ledgerAuxDims = ref<any[]>([])
+const dbStart = ref(''); const dbEnd = ref(''); const dbExact = ref(false); const dbAux = ref<Array<{ dim: string; value: string }>>([])
+const dbStartEnabled = computed(() => /^(PERIOD_|RANGE_|BEGIN_)/.test(dbMetric.value))
+const dbEndEnabled = computed(() => !dbMetric.value.startsWith('BEGIN_'))
 const dbPlMetric = ref('营业收入'); const dbPlScope = ref('本期'); const dbFundMetric = ref('账面资金余额'); const dbFundScope = ref('本期'); const dbCollectMetric = ref('确认进度含税'); const dbCollectScope = ref('本期')
 const semanticModes: Array<{value:Semantic,label:string,source:string}> = [
   { value: 'BAL', label: '科目余额 BAL', source: '凭证数据库' }, { value: 'PL', label: '损益 PL', source: '凭证数据库' },
   { value: 'FUND', label: '资金指标 FUND', source: '资金语义模型' }, { value: 'COLLECT', label: '业主收款 COLLECT', source: '收款语义模型' },
 ]
-const plMetrics = ['营业收入','主营业务收入','其他业务收入','营业外收入','主营业务成本','研发费用','财务费用','管理费用','税金及附加','信用减值损失','资产减值损失','所得税费用','资产处置损益']
-const plScopes = ['本期','本年累计','上年同期','项目开累']; const collectMetrics = ['确认进度含税','确认进度不含税','增值税额','履约保证金','预付款抵扣','确认含税人民币','确认不含税人民币','发票张数','履约保证金人民币','实收进度款不含税','实收增值税','实收金额含税','实收含税人民币','实收不含税人民币','预付款收款人民币','进度款收款人民币','预付款抵扣人民币','汇兑损益含税']
+const plMetrics = ['营业收入','主营业务收入','其他业务收入','营业外收入','主营业务成本','研发费用','财务费用','管理费用','税金及附加','信用减值损失','资产减值损失','所得税费用','资产处置损益','利润总额']
+const plMetricHints: Record<string, string> = { '营业收入': '6001 + 6051', '主营业务收入': '6001', '其他业务收入': '6051', '营业外收入': '6301', '主营业务成本': '6401', '研发费用': '6606', '财务费用': '6603', '管理费用': '6602', '税金及附加': '6403', '信用减值损失': '6702', '资产减值损失': '6701', '所得税费用': '6801', '资产处置损益': '6115', '利润总额': '收入合计 − 费用合计' }
+const plScopes = ['本期','本年累计','上年同期','项目开累'];
+const plScopeHints: Record<string, string> = { '本期': '当前报告月份', '本年累计': '本自然年 1 月至报告月末', '上年同期': '上一年同月份或同期间', '项目开累': '项目开始至报告月末' }; const collectMetrics = ['确认进度含税','确认进度不含税','增值税额','履约保证金','预付款抵扣','确认含税人民币','确认不含税人民币','发票张数','履约保证金人民币','实收进度款不含税','实收增值税','实收金额含税','实收含税人民币','实收不含税人民币','预付款收款人民币','进度款收款人民币','预付款抵扣人民币','汇兑损益含税']
 const currencyOptions = [{value:'',label:'按平台默认币种口径'},{value:'人民币元',label:'人民币元'},{value:'俄罗斯卢布',label:'俄罗斯卢布'},{value:'美元',label:'美元'},{value:'欧元',label:'欧元'}]
 const OPS_MAP: Record<string,string> = { eq:'等于 =', ne:'不等于 ≠', gt:'大于 >', gte:'大于等于 ≥', lt:'小于 <', lte:'小于等于 ≤', contains:'包含文字（仅文本字段）' }
 
@@ -133,11 +139,31 @@ async function loadLedgerAccounts() {
 }
 let accountTimer: any = null
 watch(dbAccountQuery, () => { dbAccountCode.value = ''; dbAccountName.value = ''; if (accountTimer) clearTimeout(accountTimer); accountTimer = setTimeout(loadLedgerAccounts, 180) })
+function addDbAux() {
+  const used = new Set(dbAux.value.map((row) => row.dim))
+  const next = ledgerAuxDims.value.find((dim: any) => !used.has(dim.key))
+  if (!next) return
+  dbAux.value.push({ dim: next.key, value: '' })
+}
+function removeDbAux(index: number) { dbAux.value.splice(index, 1) }
+function switchSemantic(mode: Semantic) {
+  semanticMode.value = mode; dbCurrency.value = ''
+  if (mode !== 'BAL') { dbStart.value = ''; dbEnd.value = ''; dbExact.value = false; dbAux.value = [] }
+}
 const databaseOption = computed<any>(() => {
   if (semanticMode.value === 'BAL') {
     if (!dbAccountCode.value) return null; const metric = ledgerMetrics.value.find((x:any)=>x.code===dbMetric.value); if (!metric) return null
-    const expr = buildBalExpression(dbAccountCode.value, dbMetric.value, dbCurrency.value)
-    return { key:'database:bal', group:'database', title:`${dbAccountName.value || dbAccountCode.value} · ${metric.label || metric.code}`, subtitle:`凭证数据库 · 示范账套 · 科目 ${dbAccountCode.value} ${dbAccountName.value} · ${metric.label || metric.code}${dbCurrency.value ? ' · '+dbCurrency.value : ''}`, description:'BAL 从只读凭证库实时取 示范账套科目余额；不把结果写死到表样。', format:'number2', raw:'', expression:expr }
+    const aux: Record<string, string> = {}
+    for (const row of dbAux.value) { if (row.dim && String(row.value || '').trim()) aux[row.dim] = String(row.value).trim() }
+    const expr = buildBalExpression(dbAccountCode.value, dbMetric.value, {
+      start: dbStartEnabled.value ? dbStart.value : '',
+      end: dbEndEnabled.value ? dbEnd.value : '',
+      exact: dbExact.value,
+      currency: dbCurrency.value,
+      aux,
+    })
+    const extras = [dbStartEnabled.value && dbStart.value ? `起 ${dbStart.value}` : '', dbEndEnabled.value && dbEnd.value ? `止 ${dbEnd.value}` : '', dbExact.value ? '仅本级' : '', dbCurrency.value || '', Object.keys(aux).length ? `${Object.keys(aux).length} 个辅助条件` : ''].filter(Boolean).join(' · ')
+    return { key:'database:bal', group:'database', title:`${dbAccountName.value || dbAccountCode.value} · ${metric.label || metric.code}`, subtitle:`凭证数据库 · 示范账套 · 科目 ${dbAccountCode.value} ${dbAccountName.value} · ${metric.label || metric.code}${extras ? ' · '+extras : ''}`, description:'BAL 从只读凭证库实时取 示范账套科目余额；支持期间范围、仅取本级、币种与辅助核算筛选，结果写入草稿前可实时预览。', format:'number2', raw:'', expression:expr }
   }
   if (semanticMode.value === 'PL') {
     // 新规范 PL：不再写账套参数，固定 示范账套；可选命名参数 currency。
@@ -257,6 +283,7 @@ async function load() {
       const ledgerPromise = (async () => {
         if (!ledgerCatalogRes) { error.value = '财务语义取数目录暂不可用，其它来源仍可使用。'; return }
         ledgerMetrics.value = ledgerCatalogRes.metrics || []
+        ledgerAuxDims.value = ledgerCatalogRes.auxDims || []
         await loadLedgerAccounts()
       })()
       const [manualEntries, local] = await Promise.all([manualPromise, projectPromise, datasetQueryPromise, ledgerPromise])
@@ -289,15 +316,29 @@ watch(() => props.modelValue, (open) => { if (open) load() })
       <div v-if="!selected" class="guide-browse">
         <!-- 来源一：财务语义取数，按函数模型分别配置 -->
         <div v-if="browseStage==='database'" class="semantic-box">
-          <div class="semantic-modes"><button v-for="m in semanticModes" :key="m.value" type="button" :class="{ active: semanticMode===m.value }" :data-semantic-mode="m.value" @click="semanticMode=m.value; dbCurrency=''"><strong>{{ m.label }}</strong><small>{{ m.source }}</small></button></div>
+          <div class="semantic-modes"><button v-for="m in semanticModes" :key="m.value" type="button" :class="{ active: semanticMode===m.value }" :data-semantic-mode="m.value" @click="switchSemantic(m.value)"><strong>{{ m.label }}</strong><small>{{ m.source }}</small></button></div>
           <div v-if="semanticMode==='BAL'" class="semantic-form">
-            <div class="semantic-step"><span>固定</span><label>核算项目<strong class="fixed-ledger">示范账套</strong><small>系统只保留 示范账套；以下科目余额从只读凭证数据实时取数，不会修改财务数据。</small></label></div>
+            <div class="semantic-step"><span>固定</span><label>核算项目<strong class="fixed-ledger">示范账套</strong><small>以下科目余额从只读凭证数据实时取数。</small></label></div>
             <div class="semantic-step"><span>1</span><label>找科目<input v-model="dbAccountQuery" placeholder="输入科目代码或名称：如 1002 / 银行存款"><small>先搜索再选择；当前显示 {{ dbAccounts.length }} 个候选。</small></label></div>
-            <div v-if="!dbAccountCode" class="account-candidates"><button v-for="a in dbAccounts" :key="a.code" type="button" @click="dbAccountCode=a.code; dbAccountName=a.name"><code>{{ a.code }}</code><span>{{ a.name }}</span></button><small v-if="!dbAccounts.length">没有匹配科目，请换一个关键词。</small></div>
+            <div v-if="!dbAccountCode" class="account-candidates"><button v-for="a in dbAccounts" :key="a.code" type="button" @click="dbAccountCode=a.code; dbAccountName=a.name"><code>{{ a.code }}</code><span>{{ a.name }}</span><em v-if="a.active">有发生</em></button><small v-if="!dbAccounts.length">没有匹配科目，请换一个关键词。</small></div>
             <div v-else class="account-chosen"><b>已选科目：{{ dbAccountCode }} {{ dbAccountName }}</b><button type="button" @click="dbAccountCode='';dbAccountName='';dbAccountQuery=''">更换科目</button></div>
-            <div class="semantic-step"><span>2</span><label>取什么余额/发生额<select v-model="dbMetric"><option v-for="m in ledgerMetrics" :key="m.code" :value="m.code">{{ m.label || m.code }}</option></select><small>例如期初/期末余额、本年累计或本期发生额。</small></label><span>3</span><label>币种口径<select v-model="dbCurrency"><option v-for="c in currencyOptions" :key="c.value" :value="c.value">{{ c.label }}</option></select><small>选择原币只统计该币别；默认按 示范账套本位币合计口径。</small></label></div>
+            <div class="semantic-step"><span>2</span><label>余额 / 发生指标<select v-model="dbMetric"><option v-for="m in ledgerMetrics" :key="m.code" :value="m.code">{{ m.label || m.code }}（{{ m.code }}）</option></select><small>YTD 为本自然年 1 月至截止月；END 为截至期末；BEGIN 为所选期间月初。</small></label><span>3</span><label>币种（选填）<input v-model.trim="dbCurrency" list="guide-currency-options" placeholder="默认本位币；如 俄罗斯卢布"><small>填写原币名称时只统计该币别；留空为本位币合计。</small></label></div>
+            <datalist id="guide-currency-options"><option v-for="c in currencyOptions.filter(x=>x.value)" :key="c.value" :value="c.value"></option></datalist>
+            <div class="semantic-step"><span>4</span><label>起始期间（选填）<input v-model="dbStart" type="month" :disabled="!dbStartEnabled"><small>默认按所选指标口径；RANGE / PERIOD / BEGIN 指标可指定起点。</small></label><span>5</span><label>截止期间（选填）<input v-model="dbEnd" type="month" :disabled="!dbEndEnabled"><small>默认模板期间；END / YTD 等指标可按此月截止。</small></label></div>
+            <div class="semantic-options"><label><input v-model="dbExact" type="checkbox"><span>仅取本级科目，不含下级</span></label><small>默认取所选科目及其下级；勾选后只汇总所选科目本身。</small></div>
+            <div class="semantic-aux">
+              <div class="semantic-aux-head"><strong>辅助核算筛选（选填，可添加多个维度，同时满足）</strong><button type="button" :disabled="!ledgerAuxDims.length || dbAux.length>=ledgerAuxDims.length" @click="addDbAux">＋ 添加筛选</button></div>
+              <div v-for="(row, index) in dbAux" :key="index" class="semantic-aux-row"><select v-model="row.dim"><option v-for="dim in ledgerAuxDims" :key="dim.key" :value="dim.key">{{ dim.label }}（{{ dim.key }}）</option></select><input v-model="row.value" placeholder="对应代码或名称，例如 客商代码"><button type="button" aria-label="移除辅助核算筛选" @click="removeDbAux(index)">×</button></div>
+              <small v-if="!dbAux.length">未添加条件时汇总所有辅助核算；添加维度后可指定客户、项目、部门等取值。</small>
+            </div>
           </div>
-          <div v-else-if="semanticMode==='PL'" class="semantic-form"><div class="semantic-step"><span>固定</span><label>核算项目<strong class="fixed-ledger">示范账套</strong><small>损益指标固定读取 示范账套凭证数据。</small></label><span>1</span><label>损益指标<select v-model="dbPlMetric"><option v-for="m in plMetrics" :key="m" :value="m">{{ m }}</option></select></label></div><div class="semantic-step"><span>2</span><label>期间口径<select v-model="dbPlScope"><option v-for="s in plScopes" :key="s" :value="s">{{ s }}</option></select></label><span>3</span><label>币种口径<select v-model="dbCurrency"><option v-for="c in currencyOptions" :key="c.value" :value="c.value">{{ c.label }}</option></select><small>不选原币则为本位币合计口径；选卢布等原币可做原币利润分析。</small></label></div></div>
+          <div v-else-if="semanticMode==='PL'" class="semantic-form">
+            <div class="semantic-step"><span>固定</span><label>核算项目<strong class="fixed-ledger">示范账套</strong><small>损益指标固定读取 示范账套凭证数据，按所选指标对应科目自动归集。</small></label></div>
+            <div class="semantic-step"><span>1</span><label>损益指标<select v-model="dbPlMetric"><option v-for="m in plMetrics" :key="m" :value="m">{{ m }} · {{ plMetricHints[m] || '损益口径' }}</option></select><small>已选：{{ dbPlMetric }}，对应 {{ plMetricHints[dbPlMetric] || '预设损益口径' }}。可选营业收入、成本、费用、减值损失、处置损益及利润总额。</small></label></div>
+            <div class="semantic-step"><span>2</span><label>期间口径<select v-model="dbPlScope"><option v-for="s in plScopes" :key="s" :value="s">{{ s }} · {{ plScopeHints[s] || s }}</option></select><small>本期：当前报告月；本年累计：自然年 1 月至报告月末；上年同期：上一年对应月份；项目开累：项目开始至报告月末。</small></label><span>3</span><label>币种（选填）<input v-model.trim="dbCurrency" list="guide-currency-pl-options" placeholder="默认本位币；如 俄罗斯卢布"><small>不选原币时按本位币合计口径；填写原币名称可做该币别的损益分析。</small></label></div>
+            <datalist id="guide-currency-pl-options"><option v-for="c in currencyOptions.filter(x=>x.value)" :key="c.value" :value="c.value"></option></datalist>
+            <div class="semantic-options"><strong>PL 口径说明</strong><small>按已启用的年度分录取数，自动包含对应科目的下级明细并返回数值结果；期间口径和币种由上述参数控制，取数结果按报告期间实时计算。</small></div>
+          </div>
           <div v-else-if="semanticMode==='FUND'" class="semantic-form"><div class="semantic-step"><span>1</span><label>资金指标<select v-model="dbFundMetric"><option v-for="m in fundingMetrics" :key="m" :value="m">{{ m }}</option></select><small>来自全局资金模型，公式是 FUND，不是手工表 MANUAL。</small></label><span>2</span><label>取值口径<select v-model="dbFundScope"><option value="本期">本期 · 当月金额</option><option value="项目开累">项目开累 · 累计金额</option></select></label></div></div>
           <div v-else class="semantic-form"><div class="semantic-step"><span>1</span><label>收业主款指标<select v-model="dbCollectMetric"><option v-for="m in collectMetrics" :key="m" :value="m">{{ m }}</option></select><small>来自全局收业主款语义模型，自动按确认/收款口径归集。</small></label><span>2</span><label>取值口径<select v-model="dbCollectScope"><option value="本期">本期</option><option value="本年累计">本年累计</option><option value="项目开累">项目开累</option></select></label></div></div>
           <div v-if="databaseOption" class="semantic-preview"><div><small>将生成的语义取数公式 · {{ semanticMode }}</small><code>{{ databaseOption.expression }}</code><p>{{ databaseOption.description }}</p></div><button type="button" @click="chooseSemantic">使用这个口径 →</button></div><div v-else class="semantic-wait">请按上方路径先选定具体科目或指标；系统会自动生成正确的语义取数引用，而不是拼接数据库表名或 SQL。</div>
@@ -356,9 +397,9 @@ watch(() => props.modelValue, (open) => { if (open) load() })
           <div v-else-if="liveError" class="live-err">{{ liveError }}</div>
           <div v-else class="live-wait">选择数据后自动显示实时值。</div>
         </div>
-        <div class="formula-preview"><div><small>{{ targetContext === 'variable' ? '将写入当前变量的计算表达式' : isFixed && selected.group!=='variables' ? '将保存到表内取数变量的口径公式' : isFixed ? '系统将自动写入的公式（引用已有口径）' : '系统将生成的行内公式（上下文语法）' }}</small><code>{{ generated }}</code></div><button type="button" @click="confirm">{{ targetContext === 'variable' ? '写入变量表达式' : existing ? '按所选方式插入' : '使用这个数据' }} →</button></div>
+        <div class="formula-preview"><div><small>{{ targetContext === 'variable' ? '将写入当前变量的计算表达式' : targetContext === 'text' ? '将写入当前数值段的计算表达式' : isFixed && selected.group!=='variables' ? '将保存到表内取数变量的口径公式' : isFixed ? '系统将自动写入的公式（引用已有口径）' : '系统将生成的行内公式（上下文语法）' }}</small><code>{{ generated }}</code></div><button type="button" @click="confirm">{{ targetContext === 'variable' ? '写入变量表达式' : targetContext === 'text' ? '写入数值段' : existing ? '按所选方式插入' : '使用这个数据' }} →</button></div>
         <p class="builder-explain"><b>人话解释：</b>{{ isFixed ? (selected.group==='database' ? '从' : '从') + selected.subtitle + '取值' + (transform==='wan' ? '，再把结果换算为万元' : transform==='yuan' ? '，再把结果换算为元' : transform==='abs' ? '，只保留绝对值' : '') + (existing && combine!=='replace' ? '，再与当前公式组合。' : '。') : '在当前表的每一行，取 '+selected.title+' 的数值参与计算'+(existing && combine!=='replace' ? '，并与当前表达式组合。' : '。')+' 不用输入方括号或字段编码。' }}</p>
-        <p class="builder-tip">{{ targetContext === 'variable' ? (selected.group==='variables' ? '这是已有口径引用，将直接写入当前变量表达式。' : selected.group==='dataset_query' ? '选用后系统会把完整查询定义（数据集版本、指标、聚合、期间、全部条件）保存到当前表样的具名查询列表，并把查询引用写入当前变量表达式。' : '确认后，向导生成的受控表达式将直接写入当前变量。可在变量编辑框继续修改或与其他数值组合。') : isFixed ? (selected.group==='variables' ? '这是已有口径引用，直接写入单元格。' : selected.group==='dataset_query' ? '选用后系统会把完整查询定义（数据集版本、指标、聚合、期间、全部AND条件）保存到当前表样的具名查询列表，并生成带业务名称的表内取数变量供单元格引用；不是SQL，也不会复制或改写源事实行。' : '固定表样单元格不会直接写函数：系统会自动创建一个带业务名称的表内取数变量保存上述口径，再在单元格中引用它，便于复用、版本追溯和后续核对；你不需要自己管理编码。') : '提示：当前行的来源字段可以直接选；若要汇总多行，可先添加“按月聚合”或“累计度量”再进入取数向导。' }}</p>
+        <p class="builder-tip">{{ targetContext === 'variable' ? (selected.group==='variables' ? '这是已有口径引用，将直接写入当前变量表达式。' : selected.group==='dataset_query' ? '选用后系统会把完整查询定义（数据集版本、指标、聚合、期间、全部条件）保存到当前表样的具名查询列表，并把查询引用写入当前变量表达式。' : '确认后，向导生成的受控表达式将直接写入当前变量。可在变量编辑框继续修改或与其他数值组合。') : targetContext === 'text' ? (selected.group==='variables' ? '这是已有口径引用，将直接写入当前数值段的计算表达式。' : selected.group==='dataset_query' ? '选用后系统会把完整查询定义（数据集版本、指标、聚合、期间、全部条件）保存到当前表样的具名查询列表，并把查询引用写入当前数值段的计算表达式。' : '确认后，向导生成的受控表达式将直接写入当前数值段的计算表达式。可在数值段编辑框继续修改或与其他数值组合。') : isFixed ? (selected.group==='variables' ? '这是已有口径引用，直接写入单元格。' : selected.group==='dataset_query' ? '选用后系统会把完整查询定义（数据集版本、指标、聚合、期间、全部AND条件）保存到当前表样的具名查询列表，并生成带业务名称的表内取数变量供单元格引用；不是SQL，也不会复制或改写源事实行。' : '固定表样单元格不会直接写函数：系统会自动创建一个带业务名称的表内取数变量保存上述口径，再在单元格中引用它，便于复用、版本追溯和后续核对；你不需要自己管理编码。') : '提示：当前行的来源字段可以直接选；若要汇总多行，可先添加“按月聚合”或“累计度量”再进入取数向导。' }}</p>
       </div>
     </template>
     <template #footer><span class="guide-foot">先选来源，再逐级锁定目标 · 只列出你有权读取的数据 · 自动生成的公式可在高级公式框继续微调</span><el-button @click="close">关闭</el-button></template>
@@ -378,6 +419,21 @@ watch(() => props.modelValue, (open) => { if (open) load() })
 .live-preview{margin-top:10px;padding:10px 12px;border:1px solid #d8e6f3;border-radius:8px;background:#f8fbff}.live-preview.ok{border-color:#a8dac8;background:#f0fbf7}.live-preview.err{border-color:#efc6cf;background:#fff5f6}.live-head{display:flex;align-items:baseline;gap:8px}.live-head strong{color:#2c648f;font-size:11px}.live-head small{color:#839ab0;font-size:9.5px}.live-wait{margin-top:4px;color:#718ba4;font-size:10.5px}.live-value{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 10px;margin-top:4px}.live-value small{color:#5b7e9d;font-size:10px}.live-value strong{color:#0e7660;font:700 19px var(--font-number)}.live-value code{color:#547b9d;font-size:9.5px;word-break:break-all}.live-err{margin-top:4px;color:#9e4253;font-size:10.5px;line-height:1.65}
 
 .formula-presets{margin-top:10px;padding:10px 11px;border:1px solid #dce8f3;border-radius:8px;background:#f9fcff}.presets-title{display:flex;align-items:baseline;gap:8px;margin-bottom:7px}.presets-title strong{color:#2c5d89;font-size:11px}.presets-title small{color:#829ab1;font-size:9.5px}.preset-buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.preset-buttons button{display:flex;flex-direction:column;gap:2px;padding:7px 8px;border:1px solid #d6e5f2;border-radius:7px;background:#fff;color:#3c6488;text-align:left;cursor:pointer}.preset-buttons button strong{font-size:10px;line-height:1.45}.preset-buttons button small{color:#8a9fb3;font-size:8.5px;line-height:1.45}.preset-buttons button:hover:not(:disabled){border-color:#68a8ed;background:#eff7ff}.preset-buttons button.active{border-color:#4c9ae9;background:#e8f4ff;color:#195fae}.preset-buttons button:disabled{opacity:.38;cursor:not-allowed}.fraction-builder{margin-top:9px;padding:10px 11px;border:1px solid #d9def4;border-radius:8px;background:#f8f8ff}.fraction-head strong{color:#4b57a2;font-size:11px}.fraction-head small{margin-left:7px;color:#7a83b0;font-size:9.5px}.fraction-math{display:flex;align-items:center;gap:10px;margin-top:8px}.fraction-math>div{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0;padding:7px 9px;border-radius:6px;background:#fff;border:1px solid #dce2f3}.fraction-math small{color:#707da9;font-size:9px}.fraction-math code{color:#394d95;font:10px/1.6 var(--font-number);word-break:break-all}.fraction-math>i{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;flex:none;border-radius:50%;background:#e9ecff;color:#4d59aa;font-size:16px;font-style:normal;font-weight:700}.fraction-builder>p{margin:7px 0 0;color:#7784a4;font-size:9.5px;line-height:1.65}.condition-toggle{margin-top:9px;padding:8px 10px;border:1px solid #dce8f3;border-radius:8px;background:#fbfdff}.condition-toggle label{display:flex;align-items:flex-start;gap:8px;cursor:pointer}.condition-toggle input{width:15px!important;height:15px;margin-top:2px;flex:none;accent-color:#2e7be6}.condition-toggle span{display:flex;flex-direction:column;gap:2px}.condition-toggle strong{color:#315f88;font-size:11px}.condition-toggle small{color:#8198af;font-size:9.5px}.condition-builder{margin-top:7px;padding:9px 10px;border:1px solid #cfe0f2;border-radius:8px;background:#f6fbff}.condition-row{display:flex;align-items:center;gap:6px;margin-bottom:6px}.condition-row>span{width:94px;flex:none;color:#446b8e;font-size:10px;font-weight:600}.condition-row select,.condition-row input{height:30px;padding:0 7px;border:1px solid #cddfee;border-radius:6px;background:#fff;color:#2d577b;font-size:10.5px}.condition-row input{width:125px}.condition-row em{color:#758ea7;font-size:10px;font-style:normal}.condition-error{margin:4px 0;color:#a04051;font-size:10px}.condition-preview{display:block;padding:6px 8px;border-radius:6px;background:#eaf3fc;color:#235e9a;font:10px/1.65 var(--font-number);word-break:break-all}
+.semantic-options{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid #dce9f5;border-radius:8px;background:#fbfdff}
+.semantic-options label{display:flex;align-items:center;gap:6px;color:#355e85;font-size:10.5px;font-weight:600}
+.semantic-options input[type=checkbox]{width:14px;height:14px;margin:0;accent-color:#2b79df}
+.semantic-options small{color:#8199af;font-size:9.5px;line-height:1.6}
+.semantic-aux{display:flex;flex-direction:column;gap:6px;padding:9px 10px;border:1px solid #d8e4f1;border-radius:8px;background:#f7fbff}
+.semantic-aux-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.semantic-aux-head strong{color:#3d6187;font-size:10.5px}
+.semantic-aux-head button{height:26px;padding:0 8px;color:#2467c0;font-size:10px;font-weight:600;background:#fff;border:1px solid #bfd8f3;border-radius:6px;cursor:pointer}
+.semantic-aux-head button:disabled{opacity:.5;cursor:default}
+.semantic-aux-row{display:flex;align-items:center;gap:6px}
+.semantic-aux-row select{width:150px;flex:none}
+.semantic-aux-row input{flex:1;min-width:0}
+.semantic-aux-row button{width:28px;height:30px;padding:0;color:#a04c59;font-size:16px;background:#fff6f7;border:1px solid #efcbd0;border-radius:6px;cursor:pointer}
+.semantic-aux>small{color:#8199af;font-size:9.5px;line-height:1.6}
+.account-candidates em{font-style:normal;color:#168060;font-size:8.5px;font-weight:600}
 </style>
 
 <style>

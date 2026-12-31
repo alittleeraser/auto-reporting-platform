@@ -60,6 +60,8 @@ test('BAL 固定 M；PL 使用新规范（无账套参数、可选 currency）',
   assert.equal(LEDGER_BOOK, 'M')
   assert.equal(buildBalExpression('1122', 'END_NET'), 'BAL("M", "1122", "END_NET")')
   assert.equal(buildBalExpression('1122', 'END_NET', '俄罗斯卢布'), 'BAL("M", "1122", "END_NET", currency="俄罗斯卢布")')
+  assert.equal(buildBalExpression('1122', 'YTD_DEBIT', { start: '2026-01', end: '2026-11', exact: true, currency: '美元', aux: { '部门': '01', '客商': 'C001' } }), 'BAL("M", "1122", "YTD_DEBIT", start="2026-01", end="2026-11", exact=True, currency="美元", aux={"部门": "01", "客商": "C001"})')
+  assert.equal(buildBalExpression('1122', 'END_NET', { month: 3 }), 'BAL("M", "1122", "END_NET", month=3)')
   assert.equal(buildPlExpression('主营业务收入', '本期'), 'PL("主营业务收入", "本期")')
   assert.equal(buildPlExpression('主营业务收入', '本年累计', '美元'), 'PL("主营业务收入", "本年累计", currency="美元")')
   assert.ok(!buildPlExpression('主营业务收入', '本期').includes('"M"'))

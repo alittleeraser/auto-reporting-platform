@@ -163,6 +163,8 @@ const inspectorCollapsed = ref(false)
 const bindingPickerOpen = ref(false)
 const guidedPickerOpen = ref(false)
 const variableGuidedPickerOpen = ref(false)
+const textValueGuidedPickerOpen = ref(false)
+const textValueGuidedIndex = ref<number | null>(null)
 const pickerSearch = ref('')
 
 const varDialog = reactive({
@@ -630,6 +632,41 @@ const variableGuidedVariables = computed(() => {
 })
 function openGuidedPicker() { if (!isAdminDesign.value) return; guidedPickerOpen.value = true }
 function openVariableGuidedPicker() { if (!isAdminDesign.value) return; variableGuidedPickerOpen.value = true }
+const textValueGuidedExistingFormula = computed(() => {
+  if (!textValueGuidedPickerOpen.value || textValueGuidedIndex.value === null) return ''
+  const part = selectedCell.value.parts?.[textValueGuidedIndex.value]
+  return part && part.type === 'value' ? String(part.expression || '') : ''
+})
+function openTextValueGuidedPicker(index: number) {
+  if (!isAdminDesign.value) return
+  const part = selectedCell.value.parts?.[index]
+  if (!part || part.type !== 'value') return
+  textValueGuidedIndex.value = index
+  textValueGuidedPickerOpen.value = true
+}
+function applyTextValueGuidedPick(payload: any) {
+  if (!isAdminDesign.value || !payload?.expression) return
+  const index = textValueGuidedIndex.value
+  const part = index === null ? null : selectedCell.value.parts?.[index]
+  if (!part || part.type !== 'value') {
+    ElMessage.warning('当前数值段已变化，请重新打开取数向导。')
+    return
+  }
+  let expression = String(payload.expression).trim()
+  if (payload.sourceGroup === 'dataset_query') {
+    const queries = spec.value.datasetQueries || []
+    const usedQueries = new Set(queries.map((q: any) => q.code))
+    let serial = queries.filter((q: any) => String(q.code || '').startsWith('dq_')).length + 1
+    let queryCode = `dq_${String(serial).padStart(3, '0')}`
+    while (usedQueries.has(queryCode)) { serial += 1; queryCode = `dq_${String(serial).padStart(3, '0')}` }
+    spec.value.datasetQueries = [...queries, { ...payload.queryDefinition, code: queryCode }]
+    expression = expression.replaceAll('dq_live_preview', queryCode)
+  }
+  part.expression = expression
+  if (['wan', 'percent', 'integer', 'number2'].includes(payload.format)) part.format = payload.format
+  actionError.value = ''
+  ElMessage.success(`已从“${payload.label || '取数向导'}”取数并写入数值段`)
+}
 function applyVariableGuidedPick(payload: any) {
   if (!isAdminDesign.value || !payload?.expression) return
   let expression = String(payload.expression).trim()
@@ -2309,7 +2346,7 @@ onBeforeUnmount(() => {
                           <el-select v-model="part.format" size="small" class="tt-format-select" :disabled="!isAdminDesign">
                             <el-option v-for="item in textValueFormats" :key="item.value" :label="textFormatLabel(item.value)" :value="item.value" />
                           </el-select>
-                          <button type="button" class="tt-bal-btn" :disabled="!isAdminDesign" @click="openLedgerPicker('textValue', index)"><el-icon><Coin /></el-icon>余额</button>
+                          <button type="button" class="tt-bal-btn" :disabled="!isAdminDesign" title="打开取数向导，自动生成当前数值段的表达式" @click="openTextValueGuidedPicker(index)"><el-icon><Coin /></el-icon>取数</button>
                         </div>
                         <p class="tt-part-help">插入变量会自动用 <code>+</code> 接到公式末尾，可继续改成减、乘、除或加括号。金额单位换算请写 <code>/ 10000</code>。</p>
                       </template>
@@ -2551,6 +2588,7 @@ onBeforeUnmount(() => {
     </el-dialog>
     <GuidedDataPicker v-model="guidedPickerOpen" mode="fixed" :workspace-id="detail?.workspaceId || detail?.template?.workspaceId || Number(route.params.workspaceId) || null" :period="designPeriod" :existing-formula="guidedExistingFormula" :variables="guidedVariables" @insert="applyGuidedPick" />
     <GuidedDataPicker v-model="variableGuidedPickerOpen" mode="fixed" target-context="variable" :workspace-id="detail?.workspaceId || detail?.template?.workspaceId || Number(route.params.workspaceId) || null" :period="designPeriod" :existing-formula="variableGuidedExistingFormula" :variables="variableGuidedVariables" @insert="applyVariableGuidedPick" />
+    <GuidedDataPicker v-model="textValueGuidedPickerOpen" mode="fixed" target-context="text" :workspace-id="detail?.workspaceId || detail?.template?.workspaceId || Number(route.params.workspaceId) || null" :period="designPeriod" :existing-formula="textValueGuidedExistingFormula" :variables="guidedVariables" @insert="applyTextValueGuidedPick" />
   </div>
 </template>
 

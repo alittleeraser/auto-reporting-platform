@@ -8,9 +8,28 @@ export function rawValueOrEmpty(value: unknown): unknown {
   return value === null || value === undefined ? '' : value
 }
 
-export function buildBalExpression(account: string, metric: string, currency = ''): string {
+export interface BalExpressionOptions {
+  currency?: string
+  start?: string
+  end?: string
+  exact?: boolean
+  aux?: Record<string, string>
+  month?: number
+}
+
+/** 生成 BAL；第三个参数兼容旧的币种字符串，也可传完整的高级选项对象。 */
+export function buildBalExpression(account: string, metric: string, currencyOrOptions: string | BalExpressionOptions = ''): string {
+  const options: BalExpressionOptions = typeof currencyOrOptions === 'string' ? { currency: currencyOrOptions } : (currencyOrOptions || {})
   let expression = `BAL(${JSON.stringify(LEDGER_BOOK)}, ${JSON.stringify(account)}, ${JSON.stringify(metric)}`
-  if (currency) expression += `, currency=${JSON.stringify(currency)}`
+  if (options.start) expression += `, start=${JSON.stringify(options.start)}`
+  if (options.end) expression += `, end=${JSON.stringify(options.end)}`
+  if (options.exact === true) expression += ', exact=True'
+  if (options.currency) expression += `, currency=${JSON.stringify(options.currency)}`
+  if (options.aux && Object.keys(options.aux).length) {
+    const pairs = Object.entries(options.aux).map(([key, value]) => `${JSON.stringify(key)}: ${JSON.stringify(value)}`)
+    expression += `, aux={${pairs.join(', ')}}`
+  }
+  if (typeof options.month === 'number') expression += `, month=${options.month}`
   return `${expression})`
 }
 
