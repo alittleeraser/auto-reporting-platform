@@ -13,7 +13,8 @@ const props = withDefaults(defineProps<{
   variables?: any[]
   datasetCode?: string
   datasetFields?: any[]
-}>(), { mode: 'fixed', workspaceId: null, period: '', existingFormula: '', variables: () => [], datasetCode: '', datasetFields: () => [] })
+  targetContext?: 'cell' | 'variable'
+}>(), { mode: 'fixed', workspaceId: null, period: '', existingFormula: '', variables: () => [], datasetCode: '', datasetFields: () => [], targetContext: 'cell' })
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; insert: [payload: any] }>()
 type Tab = 'database' | 'manual' | 'project' | 'variables' | 'dataset'
 type Semantic = 'BAL' | 'PL' | 'FUND' | 'COLLECT'
@@ -352,9 +353,9 @@ watch(() => props.modelValue, (open) => { if (open) load() })
           <div v-else-if="liveError" class="live-err">{{ liveError }}</div>
           <div v-else class="live-wait">选择数据后自动显示实时值。</div>
         </div>
-        <div class="formula-preview"><div><small>{{ isFixed && selected.group!=='variables' ? '将保存到表内取数变量的口径公式' : isFixed ? '系统将自动写入的公式（引用已有口径）' : '系统将生成的行内公式（上下文语法）' }}</small><code>{{ generated }}</code></div><button type="button" @click="confirm">{{ existing && !pureExisting ? '按所选方式插入' : '使用这个数据' }} →</button></div>
+        <div class="formula-preview"><div><small>{{ targetContext === 'variable' ? '将写入当前变量的计算表达式' : isFixed && selected.group!=='variables' ? '将保存到表内取数变量的口径公式' : isFixed ? '系统将自动写入的公式（引用已有口径）' : '系统将生成的行内公式（上下文语法）' }}</small><code>{{ generated }}</code></div><button type="button" @click="confirm">{{ targetContext === 'variable' ? '写入变量表达式' : existing && !pureExisting ? '按所选方式插入' : '使用这个数据' }} →</button></div>
         <p class="builder-explain"><b>人话解释：</b>{{ isFixed ? (selected.group==='database' ? '从' : '从') + selected.subtitle + '取值' + (transform==='wan' ? '，再把结果换算为万元' : transform==='yuan' ? '，再把结果换算为元' : transform==='abs' ? '，只保留绝对值' : '') + (existing && !pureExisting && combine!=='replace' ? '，再与当前公式组合。' : '。') : '在当前表的每一行，取 '+selected.title+' 的数值参与计算'+(existing && !pureExisting && combine!=='replace' ? '，并与当前表达式组合。' : '。')+' 不用输入方括号或字段编码。' }}</p>
-        <p class="builder-tip">{{ isFixed ? (selected.group==='variables' ? '这是已有口径引用，直接写入单元格。' : selected.group==='dataset_query' ? '选用后系统会把完整查询定义（数据集版本、指标、聚合、期间、全部AND条件）保存到当前表样的具名查询列表，并生成带业务名称的表内取数变量供单元格引用；不是SQL，也不会复制或改写源事实行。' : '固定表样单元格不会直接写函数：系统会自动创建一个带业务名称的表内取数变量保存上述口径，再在单元格中引用它，便于复用、版本追溯和后续核对；你不需要自己管理编码。') : '提示：当前行的来源字段可以直接选；若要汇总多行，可先添加“按月聚合”或“累计度量”再进入取数向导。' }}</p>
+        <p class="builder-tip">{{ targetContext === 'variable' ? (selected.group==='variables' ? '这是已有口径引用，将直接写入当前变量表达式。' : selected.group==='dataset_query' ? '选用后系统会把完整查询定义（数据集版本、指标、聚合、期间、全部条件）保存到当前表样的具名查询列表，并把查询引用写入当前变量表达式。' : '确认后，向导生成的受控表达式将直接写入当前变量。可在变量编辑框继续修改或与其他数值组合。') : isFixed ? (selected.group==='variables' ? '这是已有口径引用，直接写入单元格。' : selected.group==='dataset_query' ? '选用后系统会把完整查询定义（数据集版本、指标、聚合、期间、全部AND条件）保存到当前表样的具名查询列表，并生成带业务名称的表内取数变量供单元格引用；不是SQL，也不会复制或改写源事实行。' : '固定表样单元格不会直接写函数：系统会自动创建一个带业务名称的表内取数变量保存上述口径，再在单元格中引用它，便于复用、版本追溯和后续核对；你不需要自己管理编码。') : '提示：当前行的来源字段可以直接选；若要汇总多行，可先添加“按月聚合”或“累计度量”再进入取数向导。' }}</p>
       </div>
     </template>
     <template #footer><span class="guide-foot">先选来源，再逐级锁定目标 · 只列出你有权读取的数据 · 自动生成的公式可在高级公式框继续微调</span><el-button @click="close">关闭</el-button></template>

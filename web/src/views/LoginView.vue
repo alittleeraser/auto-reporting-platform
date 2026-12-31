@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowRight, CircleCheck, Lock, User } from '@element-plus/icons-vue'
@@ -7,12 +7,26 @@ import BrandMark from '../components/BrandMark.vue'
 import heroShot from '../assets/login-hero.png'
 import { auth } from '../auth'
 import { ApiError } from '../api'
+import { clearRememberedLogin, loadRememberedLogin, saveRememberedLogin } from '../composables/rememberedLogin'
 
 const route = useRoute()
 const router = useRouter()
 const form = reactive({ username: '', password: '' })
+const rememberPassword = ref(false)
 const loading = ref(false)
 const errorMessage = ref('')
+
+onMounted(() => {
+  const saved = loadRememberedLogin()
+  if (!saved) return
+  form.username = saved.username
+  form.password = saved.password
+  rememberPassword.value = true
+})
+
+function handleRememberChange(value: string | number | boolean) {
+  if (!value) clearRememberedLogin()
+}
 
 async function submit() {
   if (!form.username.trim() || !form.password) {
@@ -22,7 +36,10 @@ async function submit() {
   loading.value = true
   errorMessage.value = ''
   try {
-    const user = await auth.login(form.username.trim(), form.password)
+    const username = form.username.trim()
+    const user = await auth.login(username, form.password)
+    if (rememberPassword.value) saveRememberedLogin(username, form.password)
+    else clearRememberedLogin()
     ElMessage.success(`欢迎回来，${user.displayName}`)
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/workspaces'
     await router.replace(redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/workspaces')
@@ -92,6 +109,10 @@ async function submit() {
           <el-input id="login-username" v-model="form.username" size="large" placeholder="请输入账号" autocomplete="username" :prefix-icon="User" />
           <label class="field-label" for="login-password">密码</label>
           <el-input id="login-password" v-model="form.password" size="large" type="password" show-password placeholder="请输入密码" autocomplete="current-password" :prefix-icon="Lock" @keyup.enter="submit" />
+          <div class="login-options">
+            <el-checkbox v-model="rememberPassword" @change="handleRememberChange">记住密码</el-checkbox>
+            <span class="remember-hint">仅保存在当前浏览器</span>
+          </div>
           <transition name="error-fade">
             <div v-if="errorMessage" class="login-error"><span>!</span>{{ errorMessage }}</div>
           </transition>
@@ -497,6 +518,32 @@ async function submit() {
   color: #8fa3bd;
 }
 
+.login-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+  margin-top: 12px;
+}
+
+.login-options :deep(.el-checkbox) {
+  height: 22px;
+  margin-right: 0;
+  color: #566b83;
+  font-weight: 500;
+}
+
+.login-options :deep(.el-checkbox__label) {
+  padding-left: 7px;
+  color: #566b83;
+  font-size: 12px;
+}
+
+.remember-hint {
+  color: #9aa9ba;
+  font-size: 10.5px;
+}
+
 .login-error {
   display: flex;
   align-items: center;
@@ -526,7 +573,7 @@ async function submit() {
 .login-button {
   width: 100%;
   height: 44px;
-  margin-top: 23px;
+  margin-top: 17px;
   font-size: 14px;
   letter-spacing: 0.04em;
   border-radius: 7px;

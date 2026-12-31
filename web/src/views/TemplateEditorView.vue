@@ -157,6 +157,7 @@ const sheetRef = ref<InstanceType<typeof TemplateSheet> | null>(null)
 const inspectorTab = ref<'cell' | 'variables'>('cell')
 const bindingPickerOpen = ref(false)
 const guidedPickerOpen = ref(false)
+const variableGuidedPickerOpen = ref(false)
 const pickerSearch = ref('')
 
 const varDialog = reactive({
@@ -617,7 +618,29 @@ const guidedVariables = computed(() => {
   return rows
 })
 const guidedExistingFormula = computed(() => selectedCellKind.value === 'formula' ? formulaText.value : '')
+const variableGuidedExistingFormula = computed(() => varDialog.visible ? varForm.expression : '')
+const variableGuidedVariables = computed(() => {
+  const excluded = new Set<string>([varForm.code, varDialog.editingCode].filter(Boolean) as string[])
+  return guidedVariables.value.filter((item: any) => !excluded.has(item.code) && (!isPublicDialog.value || ['public', 'builtin'].includes(item.scope)))
+})
 function openGuidedPicker() { if (!isAdminDesign.value) return; guidedPickerOpen.value = true }
+function openVariableGuidedPicker() { if (!isAdminDesign.value) return; variableGuidedPickerOpen.value = true }
+function applyVariableGuidedPick(payload: any) {
+  if (!isAdminDesign.value || !payload?.expression) return
+  let expression = String(payload.expression).trim()
+  if (payload.sourceGroup === 'dataset_query') {
+    const queries = spec.value.datasetQueries || []
+    const usedQueries = new Set(queries.map((q: any) => q.code))
+    let serial = queries.filter((q: any) => String(q.code || '').startsWith('dq_')).length + 1
+    let queryCode = `dq_${String(serial).padStart(3, '0')}`
+    while (usedQueries.has(queryCode)) { serial += 1; queryCode = `dq_${String(serial).padStart(3, '0')}` }
+    spec.value.datasetQueries = [...queries, { ...payload.queryDefinition, code: queryCode }]
+    expression = expression.replaceAll('dq_live_preview', queryCode)
+  }
+  varForm.expression = expression
+  varError.value = ''
+  ElMessage.success(`已从“${payload.label || '取数向导'}”取数并写入变量表达式`)
+}
 function applyGuidedPick(payload: any) {
   if (!isAdminDesign.value || !payload?.rawExpression) return
   let token = String(payload.rawExpression).trim()
@@ -2379,8 +2402,10 @@ onBeforeUnmount(() => {
         <div class="token-note"><el-icon><InfoFilled /></el-icon>百分比变量保存的是比例值（92.79% = 0.9279）；公式中直接引用即可。除零会报错，可使用 safe_divide(分子, 分母) 在分母为 0 时返回空值。</div>
       </div>
       <div class="ledger-insert-row">
-        <button type="button" class="ledger-insert-btn" @click="openLedgerPicker('variable')"><el-icon><Coin /></el-icon>插入科目余额引用 <code>BAL(...)</code></button>
-        <small>从 Entries 账簿选择科目和余额/发生指标；核算主体固定为 示范账套，默认换算为万元，返回「元」时可取消勾选。</small>
+        <button v-if="!isPublicDialog" type="button" class="ledger-insert-btn guide-insert-btn" @click="openVariableGuidedPicker"><el-icon><Coin /></el-icon>取数向导</button>
+        <button v-else type="button" class="ledger-insert-btn" @click="openLedgerPicker('variable')"><el-icon><Coin /></el-icon>插入科目余额引用 <code>BAL(...)</code></button>
+        <small v-if="!isPublicDialog">从财务账簿、数据集、手工录入表、项目输入或已有口径变量中取数，向导按当前设置生成表达式并写入上方输入框。</small>
+        <small v-else>从 Entries 账簿选择科目和余额/发生指标；核算主体固定为 M 项目，默认换算为万元，返回「元」时可取消勾选。</small>
       </div>
       <div class="token-library">
         <div v-for="group in variableDialogGroups" :key="group.key" class="token-group">
@@ -2473,6 +2498,7 @@ onBeforeUnmount(() => {
       </template>
     </el-dialog>
     <GuidedDataPicker v-model="guidedPickerOpen" mode="fixed" :workspace-id="detail?.workspaceId || detail?.template?.workspaceId || Number(route.params.workspaceId) || null" :period="designPeriod" :existing-formula="guidedExistingFormula" :variables="guidedVariables" @insert="applyGuidedPick" />
+    <GuidedDataPicker v-model="variableGuidedPickerOpen" mode="fixed" target-context="variable" :workspace-id="detail?.workspaceId || detail?.template?.workspaceId || Number(route.params.workspaceId) || null" :period="designPeriod" :existing-formula="variableGuidedExistingFormula" :variables="variableGuidedVariables" @insert="applyVariableGuidedPick" />
   </div>
 </template>
 
