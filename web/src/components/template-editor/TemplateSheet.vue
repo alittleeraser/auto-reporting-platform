@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RefreshRight } from '@element-plus/icons-vue'
 import { cellAt, type SelectionRect, type SheetSlot } from './model'
 import { colName } from './gridReferences'
@@ -23,6 +23,44 @@ const emit = defineEmits<{
 
 const editingKey = ref<string | null>(null)
 const inlineValue = ref('')
+const wrapRef = ref<HTMLElement | null>(null)
+const stickyTop = ref(0)
+let stickyFrame = 0
+let stickyObserver: ResizeObserver | null = null
+
+// 页面纵向滚动时，上方工具区会固定并覆盖表格滚动区顶部。
+// 将列标吸附位置下移到工具区底边，保证 A/B/C… 列标在任意纵向滚动位置可见。
+function updateStickyTop() {
+  const wrap = wrapRef.value
+  if (!wrap) return
+  const tools = wrap.closest('.sheet-panel')?.querySelector('.sheet-sticky-tools') as HTMLElement | null
+  if (!tools) { stickyTop.value = 0; return }
+  const wrapRect = wrap.getBoundingClientRect()
+  const toolsRect = tools.getBoundingClientRect()
+  const overlap = Math.max(0, toolsRect.bottom - wrapRect.top)
+  stickyTop.value = Math.round(Math.min(overlap, Math.max(0, wrap.clientHeight - 27)) * 100) / 100
+}
+function scheduleStickyTop() {
+  if (stickyFrame) return
+  stickyFrame = window.requestAnimationFrame(() => { stickyFrame = 0; updateStickyTop() })
+}
+onMounted(() => {
+  nextTick(updateStickyTop)
+  window.addEventListener('scroll', scheduleStickyTop, { passive: true })
+  window.addEventListener('resize', scheduleStickyTop)
+  if (typeof ResizeObserver !== 'undefined' && wrapRef.value) {
+    stickyObserver = new ResizeObserver(scheduleStickyTop)
+    stickyObserver.observe(wrapRef.value)
+    const tools = wrapRef.value.closest('.sheet-panel')?.querySelector('.sheet-sticky-tools')
+    if (tools) stickyObserver.observe(tools)
+  }
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', scheduleStickyTop)
+  window.removeEventListener('resize', scheduleStickyTop)
+  if (stickyFrame) window.cancelAnimationFrame(stickyFrame)
+  stickyObserver?.disconnect(); stickyObserver = null
+})
 
 const mergedByTop = computed(() => {
   const map = new Map<string, any>()
@@ -161,7 +199,7 @@ defineExpose({ beginInlineEdit })
 </script>
 
 <template>
-  <div class="sheet-wrap" :class="{ 'is-preview': mode === 'preview' }" tabindex="0">
+  <div ref="wrapRef" class="sheet-wrap" :class="{ 'is-preview': mode === 'preview' }" :style="{ '--sheet-sticky-top': `${stickyTop}px` }" tabindex="0">
     <div v-if="busy === 'preview' || busy === 'run'" class="sheet-computing">
       <el-icon class="is-loading" :size="22"><RefreshRight /></el-icon>
       <span>{{ busy === 'run' ? '正在生成正式结果…' : '正在解析变量依赖并现场计算…' }}</span>
@@ -267,8 +305,8 @@ defineExpose({ beginInlineEdit })
 .sheet-computing { position: absolute; z-index: 8; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #4272b1; font-size: 11.5px; background: rgba(250, 253, 255, 0.84); backdrop-filter: blur(2px); }
 .sheet-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; background: #fff; }
 .sheet-table th { background: #f1f5fa; color: #7d91a8; font-family: var(--font-number); font-size: 10px; font-weight: 600; border-right: 1px solid #d9e3ee; border-bottom: 1px solid #d4dfeb; }
-.sheet-table .sheet-corner { position: sticky; top: 0; left: 0; z-index: 6; width: 42px; height: 27px; background: #e9f0f7; }
-.sheet-table .col-head { position: sticky; top: 0; z-index: 4; height: 27px; min-width: 0; user-select: none; }
+.sheet-table .sheet-corner { position: sticky; top: var(--sheet-sticky-top, 0px); left: 0; z-index: 6; width: 42px; height: 27px; background: #e9f0f7; }
+.sheet-table .col-head { position: sticky; top: var(--sheet-sticky-top, 0px); z-index: 4; height: 27px; min-width: 0; user-select: none; }
 .sheet-table .row-head { position: sticky; left: 0; z-index: 3; width: 42px; height: 35px; font-weight: 500; text-align: center; background: #f1f5fa; user-select: none; }
 .sheet-cell { position: relative; height: 35px; padding: 4px 8px; overflow: hidden; color: #2d435f; font-size: 12.5px; line-height: 1.45; white-space: nowrap; user-select: none; border-right: 1px solid #dce5ef; border-bottom: 1px solid #dce5ef; background: #fff; }
 .sheet-cell.is-design { cursor: cell; }
