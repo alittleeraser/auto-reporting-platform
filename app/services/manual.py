@@ -40,10 +40,21 @@ def list_periods() -> list[str]:
         cur = conn.cursor()
         cur.execute("SELECT DISTINCT period FROM dbo.manual_revision ORDER BY period DESC")
         stored = [row[0].strip() for row in cur.fetchall()]
-    # 可选归属期间不能只等于“已经维护过的期间”，否则永远无法开启下一期。
-    # 已有期间和当前自然月统一按年月倒序排列，最新期间始终排在最前。
-    current = datetime.now(timezone.utc).strftime("%Y-%m")
-    return sorted(set(stored) | {current}, reverse=True)
+    # 可选归属期间不能只等于“已经维护过的期间”，否则无法开启下一期。
+    # 从最早已有期间连续生成到当前自然月，跨越月末/年末时上月期间不会消失；
+    # 没有任何历史填报时至少保留上个月和当前月。最后统一按年月倒序排列。
+    now = datetime.now(timezone.utc)
+    current_index = now.year * 12 + (now.month - 1)
+    stored_indices = []
+    for period in stored:
+        match = re.match(r"^(\d{4})-(0[1-9]|1[0-2])$", period)
+        if match:
+            stored_indices.append(int(match.group(1)) * 12 + int(match.group(2)) - 1)
+    start_index = min(stored_indices + [current_index - 1])
+    for index in range(start_index, current_index + 1):
+        year, month0 = divmod(index, 12)
+        stored.append(f"{year:04d}-{month0 + 1:02d}")
+    return sorted(set(stored), reverse=True)
 
 
 def _revision_dict(row: dict[str, Any]) -> dict[str, Any]:
